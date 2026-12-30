@@ -16,51 +16,52 @@ uv pip install -r benchmarks/requirements.lock
 
 See [reproduction instructions](STUDY.md#reproduction) for the full run.
 
-## Инструкции на русском
+## Check the simulator against Freqtrade
 
-Офлайн-сверка Blood 0.0.26 и Freqtrade 2026.11. Из каталога проекта:
+After the quick start, run these commands from the project root:
 
 ```sh
-uv venv --python 3.12
-uv pip install -r requirements.txt
 blood test && blood check && blood lint && blood build -o bloodtrade
 .venv/bin/python compare.py
 ```
 
-`./bloodtrade` принимает через stdin JSON `{"bars":[{"open":100,"close":102}],"fee":0.001}`. Вывод JSON, индексы с нуля, доходность в долях. Одна спотовая long-позиция на 100 USDT из 1000. Зелёная свеча даёт вход, красная выход, исполнение на следующем открытии. На последнем открытии только закрытие. Количество округляется вниз до 8 знаков. Комиссия от оборота с каждой стороны.
-
-`candles.csv` содержит синтетические open,close. Проверка строит 5m OHLCV, задаёт локально параметры рынка BTC/USDT и вызывает Backtesting.backtest. Суммы комиссий эталона вычисляются из ставок, объёмов и цен Freqtrade. Допуск 1e-8. Проверки: базовая, без комиссий, принудительное закрытие, без сигналов, дробный объём. Нет моделирования стопов, проскальзывания, частичных исполнений и биржевых лимитов. Это не проверка прибыльности стратегии.
-
-## Пакетный бенчмарк (Linux, cc, Blood 0.0.26)
+The executable reads JSON from standard input and writes a JSON report. Bar indices start at zero. Returns are fractions, not percentages.
 
 ```sh
-# В чистом клоне:
-uv venv --python 3.12.16
-uv pip install -r benchmarks/requirements.lock
-.venv/bin/python benchmark.py --repeats 3
+echo '{"bars":[{"open":100,"close":102},{"open":102,"close":101},{"open":101,"close":100}],"fee":0.001}' | ./bloodtrade
 ```
 
-Скрипт собирает Blood с `--opt 1` (обход предупреждения о векторизации Clang 23.1.5) и измеритель на C. По умолчанию сырые замеры сохраняются в `benchmarks/bin/results.csv`, путь можно задать через `--output`. Эталонный запуск: [sample.csv](benchmarks/sample.csv), Apple M1 Max, Linux aarch64 7.3.0-11-1-ARCH, Python 3.12.16, Freqtrade 2026.11. Медианы трёх запусков по каждой метрике:
+The simulator starts with 1,000 USDT and holds at most one 100 USDT spot long. A rising candle signals entry and a falling candle signals exit. Orders fill at the next open. The final open only allows exits. The simulator rounds quantities down to eight decimal places and charges fees on both sides.
 
-| Вариантов Color | Движок | Пик RSS, МиБ | CPU, мс | Время, мс |
+`compare.py` builds five-minute OHLCV bars from synthetic open and close prices in `candles.csv`. It sets BTC/USDT market metadata locally and calls Freqtrade's `Backtesting.backtest`. Reference fees come from Freqtrade's rates, quantities and fill prices. The five cases cover the baseline, zero fees, forced exit, no signals and fractional quantities. The absolute tolerance is `1e-8`. The simulator does not model stops, slippage, partial fills or exchange limits. These tests do not establish profitability.
+
+## Batch benchmark
+
+The quick start builds a C measurement helper and compiles Blood with `--opt 1` to avoid a Clang 23.1.5 vectorization warning. Raw measurements go to `benchmarks/bin/results.csv` unless you specify `--output`.
+
+[Sample measurements](benchmarks/sample.csv) on Apple M1 Max, Linux aarch64 7.3.0-11-1-ARCH, Python 3.12.16 and Freqtrade 2026.11. Each column shows the median of three runs.
+
+| Color settings | Engine | Peak RSS (MiB) | CPU (ms) | Wall time (ms) |
 |---:|:---|---:|---:|---:|
-|1|BloodTrade|1,06|0,423|0,507|
-|1|Freqtrade|288,48|1279,429|1300,162|
-|10|BloodTrade|1,06|0,389|0,432|
-|10|Freqtrade|290,16|1693,788|1720,061|
-|100|BloodTrade|1,06|0,715|0,890|
-|100|Freqtrade|291,09|4443,258|4538,730|
+|1|BloodTrade|1.06|0.423|0.507|
+|1|Freqtrade|288.48|1279.429|1300.162|
+|10|BloodTrade|1.06|0.389|0.432|
+|10|Freqtrade|290.16|1693.788|1720.061|
+|100|BloodTrade|1.06|0.715|0.890|
+|100|Freqtrade|291.09|4443.258|4538.730|
 
-Для каждого размера и повтора запускается один новый процесс каждого движка, порядок чередуется. Внутри процесса варианты выполняются последовательно с отдельным начальным балансом на одних и тех же 1000 синтетических свечах. Порог входа `close - open > (i + 0.5) / 100`, i от 0 до N−1. Проверяем 100−i сделок, совпадение комиссий и конечного баланса до 1e-8 для каждого варианта. При расхождении скрипт завершается с ошибкой.
+Each trial starts a fresh process per engine and batch size. Engine order alternates between trials. Each process tests settings sequentially on the same 1,000 synthetic candles with a fresh balance per setting. For up to 100 settings, entry requires `close - open > (i + 0.5) / 100`, with `i` starting at zero. The benchmark expects `100 - i` trades and fails if fees or closing balances differ by more than `1e-8`.
 
-`wait4` измеряет пик RSS и CPU (user + system), `CLOCK_MONOTONIC` измеряет время от запуска до завершения. CPU % = 100 × CPU / время. Включены запуск, импорты, разбор JSON, подготовка данных, симуляция и вывод сводок. Исключены сборка, генерация входа и сверка. Кэш ОС не сбрасывается. Субмиллисекундные замеры чувствительны к шуму планировщика.
+`wait4` reports peak RSS and CPU time (user plus system). `CLOCK_MONOTONIC` measures elapsed time. CPU utilization is 100 times CPU time divided by elapsed time. Timing includes startup, imports, JSON parsing, data preparation, simulation and summary output. It excludes compilation, input generation and comparison. OS caches are not cleared. Scheduling noise can dominate submillisecond timings.
 
-Это не одновременная работа N ботов и не сравнение скорости языков. BloodTrade выполняет узкую симуляцию, Freqtrade загружает весь Python-стек, формирует OHLCV и использует полноценный Backtesting. По этим данным нельзя оценивать память работающего торгового флота.
+BloodTrade runs a specialized loop. Freqtrade loads its Python dependencies, builds OHLCV data and runs its general backtester. These measurements do not predict memory use for concurrent trading bots.
 
-### Масштабирование до 100 000 вариантов
+### Scaling to 100,000 settings
 
 ```sh
 .venv/bin/python benchmark.py --sizes 1000 10000 100000 --repeats 1 --output benchmarks/bin/scale.csv
 ```
 
-Для N > 100 пороги чередуются между 100 интервалами шириной 0,01. Внутри интервала берутся разные промежуточные значения. Каждый вариант запускается заново, без кеширования результата. Пороги уникальны, но на фиксированной истории всего 100 разных наборов сигналов. Ожидается `100 − (i mod 100)` сделок, т.е. 5 050 000 сделок в пакете из 100 000 вариантов. Скрипт проверяет число сделок, комиссии и баланс по каждому варианту и обновляет CSV после каждого проверенного размера. Память включает список входных параметров, сводки и сериализацию JSON, но не постоянное хранение всех сделок. Время большого теста может превышать час.
+For larger batches, thresholds cycle through 100 intervals of width 0.01, selecting a different point on each pass. The benchmark runs every setting without caching results. The fixed history produces 100 distinct signal patterns. Each setting yields `100 - (i % 100)` trades, totaling 5,050,000 trades for 100,000 settings.
+
+The script checks trade counts, fees and balances before updating the CSV for each batch size. Memory measurements include thresholds, summaries and JSON serialization, not permanent storage of all trades. The full run can take over an hour.
