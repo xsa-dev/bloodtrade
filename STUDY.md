@@ -1,6 +1,6 @@
 # What scales when one process tests 100,000 parameter settings?
 
-Engineering note · 30 December 2026 · benchmark revision `04369b1`
+Engineering note · 30 December 2026 · [benchmark source](benchmark.py)
 
 In this offline test, increasing the number of sequential Freqtrade backtests from 1,000 to 10,000 added **1.84 MiB of peak process memory**, while elapsed time rose from **35.12 to 359.03 seconds**. If the task is parameter search, try reusing the engine before allocating a process per configuration. We did not measure a fleet of bots.
 

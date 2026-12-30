@@ -1,5 +1,23 @@
 # BloodTrade
 
+A minimal spot backtester written in Blood and a reproducible offline comparison with Freqtrade. **Research only. No live trading.**
+
+[Read the study](STUDY.md) · [Batch measurements](benchmarks/scale.csv) · [Per-setting replay](benchmarks/variants.csv)
+
+We tested 100,000 thresholds on 1,000 synthetic candles. All settings matched on trade count, total fees and closing balance within 1e-8 USDT. The thresholds produce 100 distinct signal patterns. This compares a specialized loop with a general backtesting engine, not two languages or a fleet of live bots.
+
+## Quick start (Linux, Blood 0.0.26, cc, uv)
+
+```sh
+uv venv --python 3.12.16
+uv pip install -r benchmarks/requirements.lock
+.venv/bin/python benchmark.py --sizes 1 10 100 --repeats 3
+```
+
+See [reproduction instructions](STUDY.md#reproduction) for the full run.
+
+## Инструкции на русском
+
 Офлайн-сверка Blood 0.0.26 и Freqtrade 2026.11. Из каталога проекта:
 
 ```sh
