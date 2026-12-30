@@ -1,0 +1,25 @@
+namespace bloodtrade.benchmark
+
+@derive(std.Json)
+priv struct Batch {
+    pub input: bloodtrade.Input
+    pub thresholds: Vec<f64>
+}
+
+@derive(Copy, std.Json)
+priv struct Summary {
+    pub count: u64
+    pub fees: f64
+    pub balance: f64
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let data = std.sys.Stdio.read_all_bytes(67108864)?
+    let batch = std.json.decode<Batch>(data.to_str()?)?
+    let results: Vec<Summary> = []
+    for threshold in batch.thresholds.view_of() {
+        let r = bloodtrade.simulate_threshold(batch.input, threshold)?
+        results.push(Summary { count: r.trades.len(), fees: r.fees, balance: r.balance })
+    }
+    std.sys.Stdio.write_out(std.json.encode(results))?
+}

@@ -1,0 +1,14 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/bloodtrade
+
+.venv/
+__pycache__/
+
+/benchmarks/bin/

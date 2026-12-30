@@ -1,0 +1,38 @@
+namespace bloodtrade
+
+priv fn near(actual: f64, expected: f64) -> bool {
+    let delta = actual - expected
+    delta >= -0.00000001 && delta <= 0.00000001
+}
+
+test "baseline fees and net profit per trade" {
+    // Frozen candles.csv and Freqtrade 2026.11 results, independent of Python.
+    let bars: Vec<Bar> = [
+        Bar { open: 95.0, close: 100.0 },
+        Bar { open: 100.0, close: 110.0 },
+        Bar { open: 110.0, close: 105.0 },
+        Bar { open: 105.0, close: 105.0 },
+        Bar { open: 105.0, close: 125.0 },
+        Bar { open: 125.0, close: 120.0 },
+        Bar { open: 120.0, close: 100.0 },
+        Bar { open: 100.0, close: 80.0 },
+        Bar { open: 80.0, close: 90.0 },
+        Bar { open: 80.0, close: 80.0 },
+        Bar { open: 80.0, close: 78.0 },
+        Bar { open: 80.0, close: 80.0 }
+    ]
+    let r = simulate(Input { bars: move bars, fee: 0.001 })?
+    assert r.trades.len() == 3
+    assert near(r.trades[0].fee_in, 0.100)
+    assert near(r.trades[0].fee_out, 0.105)
+    assert near(r.trades[0].profit, 4.795)
+    assert near(r.trades[1].fee_in, 0.100)
+    assert near(r.trades[1].fee_out, 0.096)
+    assert near(r.trades[1].profit, -4.196)
+    assert near(r.trades[2].fee_in, 0.100)
+    assert near(r.trades[2].fee_out, 0.100)
+    assert near(r.trades[2].profit, -0.200)
+    assert near(r.fees, 0.601)
+    assert near(r.balance, 1000.399)
+    assert near(r.total_return, 0.000399)
+}

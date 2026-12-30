@@ -1,0 +1,5 @@
+Package {
+    name: "bloodtrade"
+    version: "0.1.0"
+    entry: "bloodtrade.main"
+}
